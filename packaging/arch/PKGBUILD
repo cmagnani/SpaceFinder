@@ -1,0 +1,23 @@
+# Maintainer: SpaceFinder Contributors
+pkgname=spacefinder
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Fast nested treemap disk space analyzer for Linux inspired by SpaceMonger 1.4"
+arch=('x86_64')
+url="https://github.com/spacefinder/spacefinder"
+license=('MIT')
+depends=('glibc' 'gcc-libs' 'fontconfig')
+optdepends=(
+    'zenity: native GTK folder picker dialog'
+    'kdialog: native KDE folder picker dialog'
+    'xdg-utils: open files and folders in default applications'
+)
+options=('!debug' '!strip')
+
+package() {
+    local root="${SPACEFINDER_ROOT:-$startdir/../..}"
+    install -Dm755 "$root/target/release/spacefinder" "$pkgdir/usr/bin/spacefinder"
+    install -Dm644 "$root/packaging/assets/spacefinder.desktop" "$pkgdir/usr/share/applications/spacefinder.desktop"
+    install -Dm644 "$root/packaging/assets/spacefinder.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/spacefinder.svg"
+    install -Dm644 "$root/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

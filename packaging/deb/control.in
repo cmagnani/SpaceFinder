@@ -1,0 +1,14 @@
+Package: spacefinder
+Version: @VERSION@
+Section: utils
+Priority: optional
+Architecture: amd64
+Maintainer: SpaceFinder Contributors <noreply@example.org>
+Installed-Size: @INSTALLED_SIZE@
+Depends: libc6, libgcc-s1, fontconfig
+Recommends: zenity | kdialog, xdg-utils
+Description: Fast nested treemap disk space analyzer for Linux
+ SpaceFinder is a lightweight, fast disk space analyzer inspired by
+ SpaceMonger 1.4, featuring a nested squarified treemap, dark and light
+ themes, depth/type/age coloring, search filtering, and safe XDG trash
+ integration.

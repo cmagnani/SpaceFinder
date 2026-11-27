@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=SpaceFinder
+GenericName=Disk Space Analyzer
+GenericName[fr]=Analyseur d'espace disque
+Comment=Fast nested treemap disk space analyzer for Linux inspired by SpaceMonger 1.4
+Comment[fr]=Analyseur d'espace disque rapide en treemap imbriqué pour Linux inspiré de SpaceMonger 1.4
+Exec=spacefinder %f
+Icon=spacefinder
+Terminal=false
+Categories=System;Utility;FileTools;
+Keywords=disk;space;storage;treemap;spacemonger;usage;cleanup;
+StartupNotify=true
+StartupWMClass=SpaceFinder

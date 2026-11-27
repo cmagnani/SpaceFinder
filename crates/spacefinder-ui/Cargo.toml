@@ -1,0 +1,17 @@
+[package]
+name = "spacefinder-ui"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "spacefinder"
+path = "src/main.rs"
+
+[dependencies]
+spacefinder-core = { path = "../spacefinder-core" }
+spacefinder-platform = { path = "../spacefinder-platform" }
+crossbeam-channel = "0.5"
+directories = "6"
+eframe = { version = "0.31", default-features = false, features = ["glow", "wayland", "x11"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

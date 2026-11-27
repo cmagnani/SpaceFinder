@@ -1,0 +1,11 @@
+[package]
+name = "spacefinder-cli"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "spacefinder-cli"
+path = "src/main.rs"
+
+[dependencies]
+spacefinder-core = { path = "../spacefinder-core" }
