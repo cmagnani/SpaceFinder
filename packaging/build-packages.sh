@@ -62,5 +62,26 @@ rpmbuild -bb \
     "$ROOT_DIR/packaging/rpm/spacefinder.spec"
 cp "$RPM_TOP"/RPMS/x86_64/*.rpm "$DIST_DIR/"
 
+echo "==> Building portable Linux (.tar.gz) archive..."
+TAR_NAME="spacefinder-${VERSION}-linux-x86_64"
+TAR_STAGE="$WORK_DIR/tar/$TAR_NAME"
+mkdir -p "$TAR_STAGE"
+install -m755 "$BIN" "$TAR_STAGE/spacefinder"
+install -m644 "$ROOT_DIR/packaging/assets/spacefinder.desktop" "$TAR_STAGE/spacefinder.desktop"
+install -m644 "$ROOT_DIR/packaging/assets/spacefinder.svg" "$TAR_STAGE/spacefinder.svg"
+install -m644 "$ROOT_DIR/LICENSE" "$TAR_STAGE/LICENSE"
+install -m644 "$ROOT_DIR/README.md" "$TAR_STAGE/README.md"
+cat > "$TAR_STAGE/install.sh" << 'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+install -Dm755 "$DIR/spacefinder" "$HOME/.local/bin/spacefinder"
+install -Dm644 "$DIR/spacefinder.desktop" "$HOME/.local/share/applications/spacefinder.desktop"
+install -Dm644 "$DIR/spacefinder.svg" "$HOME/.local/share/icons/hicolor/scalable/apps/spacefinder.svg"
+echo "SpaceFinder installé dans ~/.local/bin/spacefinder"
+EOF
+chmod 0755 "$TAR_STAGE/install.sh"
+tar -czf "$DIST_DIR/${TAR_NAME}.tar.gz" -C "$WORK_DIR/tar" "$TAR_NAME"
+
 echo "==> Done! Packages generated in $DIST_DIR:"
 ls -lh "$DIST_DIR"

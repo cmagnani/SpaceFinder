@@ -1,5 +1,7 @@
 # SpaceFinder
 
+*[English version](README.EN.md)*
+
 Analyseur d'espace disque rapide et léger pour Linux, inspiré de **SpaceMonger 1.4**, écrit en **Rust** avec **egui/eframe**.
 
 ## Fonctionnalités
@@ -17,13 +19,13 @@ cargo build --release -p spacefinder-ui
 ./target/release/spacefinder
 ```
 
-## Packaging (Debian, Arch Linux, Fedora)
+## Packaging (Debian, Arch/Manjaro, Fedora, `.tar.gz`)
 
 ```bash
 ./packaging/build-packages.sh
 ```
 
-Les paquets `.deb`, `.pkg.tar.zst` et `.rpm` sont générés dans `dist/`.
+Les paquets `.deb`, `.pkg.tar.zst`, `.rpm` et `.tar.gz` sont générés dans `dist/`.
 
 ## Licence
 

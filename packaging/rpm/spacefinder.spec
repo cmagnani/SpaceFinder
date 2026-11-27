@@ -6,7 +6,7 @@ Version:        0.1.0
 Release:        1%{?dist}
 Summary:        Fast nested treemap disk space analyzer for Linux
 License:        MIT
-URL:            https://github.com/spacefinder/spacefinder
+URL:            https://github.com/cmagnani/SpaceFinder
 Requires:       fontconfig
 Recommends:     zenity
 Recommends:     xdg-utils
