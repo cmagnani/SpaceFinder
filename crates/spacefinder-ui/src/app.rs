@@ -1,4 +1,5 @@
 use crate::config::AppConfig;
+use crate::i18n::{fmt1, fmt2, fmt3, fmt5, Language, Translations};
 use crate::theme::{
     apply_modern_style, category_legend, fill_color_for_rect, header_color_for_dir,
     is_node_in_set, load_system_fonts, muted_text_color_for_bg, palette, text_color_for_bg,
@@ -10,9 +11,8 @@ use eframe::egui::{
     Rect as EguiRect, RichText, Sense, Stroke, StrokeKind, Vec2,
 };
 use spacefinder_core::{
-    compute_treemap, format_age, format_bytes, format_count, layout::hit_test, scan_directory,
-    FileTree, LayoutConfig, LayoutRect, NodeId, Rect, ScanError, ScanOptions, ScanProgress,
-    SizeMode,
+    compute_treemap, format_bytes, format_count, layout::hit_test, scan_directory, FileTree,
+    LayoutConfig, LayoutRect, NodeId, Rect, ScanError, ScanOptions, ScanProgress, SizeMode,
 };
 use spacefinder_platform::{
     delete_permanently, list_mounted_volumes, move_to_trash, open_path, open_terminal_at,
@@ -48,6 +48,7 @@ struct DeletePrompt {
 
 pub struct SpaceFinderApp {
     config: AppConfig,
+    tr: Translations,
     volumes: Vec<MountInfo>,
     tree: Option<FileTree>,
     zoom_root: Option<NodeId>,
@@ -80,11 +81,13 @@ pub struct SpaceFinderApp {
 impl SpaceFinderApp {
     pub fn new(cc: &eframe::CreationContext<'_>, initial_path: Option<PathBuf>) -> Self {
         let config = AppConfig::load();
+        let tr = Translations::load(config.language);
         load_system_fonts(&cc.egui_ctx);
         apply_modern_style(&cc.egui_ctx, config.theme);
 
         let mut app = Self {
             config,
+            tr,
             volumes: list_mounted_volumes(),
             tree: None,
             zoom_root: None,
@@ -111,6 +114,12 @@ impl SpaceFinderApp {
         }
 
         app
+    }
+
+    fn set_language(&mut self, lang: Language) {
+        self.config.language = lang;
+        self.tr = Translations::load(lang);
+        self.config.save();
     }
 
     fn set_toast(&mut self, ctx: &egui::Context, msg: impl Into<String>) {
@@ -226,29 +235,31 @@ impl SpaceFinderApp {
                             self.hovered_node = None;
                             self.layout_dirty = true;
                             self.refresh_search();
-                            self.set_toast(
-                                ctx,
-                                format!(
-                                    "Scan terminé en {dur} ms ({} fichiers)",
-                                    format_count(files as u64)
-                                ),
+                            let msg = fmt2(
+                                &self.tr.scan_done_toast,
+                                &dur.to_string(),
+                                &format_count(files as u64),
                             );
+                            self.set_toast(ctx, msg);
                         }
                         ScanKind::Subtree(target_id) => {
                             if let Some(tree) = &mut self.tree {
                                 tree.replace_subtree(target_id, new_tree, self.config.size_mode);
                                 self.layout_dirty = true;
                                 self.refresh_search();
-                                self.set_toast(ctx, "Sous-dossier rescanné");
+                                let msg = self.tr.scan_subtree_done_toast.clone();
+                                self.set_toast(ctx, msg);
                             }
                         }
                     }
                 }
                 Err(ScanError::Cancelled) => {
-                    self.set_toast(ctx, "Scan annulé");
+                    let msg = self.tr.scan_cancelled_toast.clone();
+                    self.set_toast(ctx, msg);
                 }
                 Err(e) => {
-                    self.set_toast(ctx, format!("Erreur de scan : {e}"));
+                    let msg = fmt1(&self.tr.scan_error_toast, &e.to_string());
+                    self.set_toast(ctx, msg);
                 }
             }
         }
@@ -301,7 +312,7 @@ impl SpaceFinderApp {
     }
 
     fn open_folder_dialog(&mut self, ctx: &egui::Context) {
-        if let Some(folder) = pick_folder() {
+        if let Some(folder) = pick_folder(&self.tr.dialog_pick_folder) {
             self.start_full_scan(folder, ctx);
         }
     }
@@ -340,15 +351,17 @@ impl SpaceFinderApp {
                     self.layout_dirty = true;
                     self.refresh_search();
                 }
-                let action = if prompt.permanent {
-                    "Supprimé définitivement"
+                let template = if prompt.permanent {
+                    &self.tr.toast_deleted
                 } else {
-                    "Déplacé vers la corbeille"
+                    &self.tr.toast_trashed
                 };
-                self.set_toast(ctx, format!("{action} : {}", prompt.path.display()));
+                let msg = fmt1(template, &prompt.path.display().to_string());
+                self.set_toast(ctx, msg);
             }
             Err(e) => {
-                self.set_toast(ctx, format!("Erreur : {e}"));
+                let msg = fmt1(&self.tr.toast_error, &e.to_string());
+                self.set_toast(ctx, msg);
             }
         }
     }
@@ -410,6 +423,7 @@ impl SpaceFinderApp {
 
     fn render_header(&mut self, ctx: &egui::Context) {
         let pal = palette(self.config.theme);
+        let mut new_lang: Option<Language> = None;
 
         egui::TopBottomPanel::top("header_bar")
             .frame(
@@ -430,21 +444,26 @@ impl SpaceFinderApp {
 
                     // Primary action button
                     let open_btn = egui::Button::new(
-                        RichText::new("Ouvrir").color(Color32::WHITE).strong(),
+                        RichText::new(&self.tr.btn_open)
+                            .color(Color32::WHITE)
+                            .strong(),
                     )
                     .fill(pal.accent)
                     .corner_radius(CornerRadius::same(7));
                     if ui
                         .add(open_btn)
-                        .on_hover_text("Ouvrir un dossier (Ctrl+O)")
+                        .on_hover_text(&self.tr.btn_open_tooltip)
                         .clicked()
                     {
                         self.open_folder_dialog(ctx);
                     }
 
                     if ui
-                        .add(egui::Button::new("Volumes").corner_radius(CornerRadius::same(7)))
-                        .on_hover_text("Retourner à la vue des volumes montés")
+                        .add(
+                            egui::Button::new(&self.tr.btn_volumes)
+                                .corner_radius(CornerRadius::same(7)),
+                        )
+                        .on_hover_text(&self.tr.btn_volumes_tooltip)
                         .clicked()
                     {
                         self.volumes = list_mounted_volumes();
@@ -464,16 +483,17 @@ impl SpaceFinderApp {
                         if ui
                             .add_enabled(
                                 can_zoom_out,
-                                egui::Button::new("‹ Retour").corner_radius(CornerRadius::same(7)),
+                                egui::Button::new(format!("‹ {}", self.tr.btn_back))
+                                    .corner_radius(CornerRadius::same(7)),
                             )
-                            .on_hover_text("Remonter d'un niveau (Backspace)")
+                            .on_hover_text(&self.tr.btn_back_tooltip)
                             .clicked()
                         {
                             self.zoom_out();
                         }
 
                         if icon_refresh_button(ui, self.active_scan.is_none(), pal.text_primary)
-                            .on_hover_text("Rescanner la vue courante (F5)")
+                            .on_hover_text(&self.tr.btn_rescan_tooltip)
                             .clicked()
                         {
                             if let Some(zroot) = self.zoom_root {
@@ -484,26 +504,26 @@ impl SpaceFinderApp {
 
                     // Right-aligned modern controls
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // Options popover menu (keeps toolbar clean & uncluttered)
-                        ui.menu_button(RichText::new("Options"), |ui| {
-                            ui.set_min_width(230.0);
+                        // Options popover menu
+                        ui.menu_button(RichText::new(&self.tr.btn_options), |ui| {
+                            ui.set_min_width(240.0);
                             ui.label(
-                                RichText::new("Affichage")
+                                RichText::new(&self.tr.opt_display)
                                     .small()
                                     .color(pal.text_muted),
                             );
                             if ui
-                                .checkbox(&mut self.config.show_free_space, "Afficher l'espace libre")
+                                .checkbox(
+                                    &mut self.config.show_free_space,
+                                    &self.tr.opt_show_free_space,
+                                )
                                 .changed()
                             {
                                 self.layout_dirty = true;
                                 self.config.save();
                             }
                             if ui
-                                .checkbox(
-                                    &mut self.config.one_file_system,
-                                    "Un seul système de fichiers (1 FS)",
-                                )
+                                .checkbox(&mut self.config.one_file_system, &self.tr.opt_one_fs)
                                 .changed()
                             {
                                 self.config.save();
@@ -511,7 +531,7 @@ impl SpaceFinderApp {
 
                             ui.separator();
                             ui.label(
-                                RichText::new("Calcul de taille")
+                                RichText::new(&self.tr.opt_size_calc)
                                     .small()
                                     .color(pal.text_muted),
                             );
@@ -520,7 +540,7 @@ impl SpaceFinderApp {
                                 .radio_value(
                                     &mut self.config.size_mode,
                                     SizeMode::Allocated,
-                                    "Espace disque alloué (st_blocks)",
+                                    &self.tr.opt_size_allocated,
                                 )
                                 .changed()
                             {
@@ -530,7 +550,7 @@ impl SpaceFinderApp {
                                 .radio_value(
                                     &mut self.config.size_mode,
                                     SizeMode::Apparent,
-                                    "Taille apparente (st_size)",
+                                    &self.tr.opt_size_apparent,
                                 )
                                 .changed()
                             {
@@ -545,10 +565,17 @@ impl SpaceFinderApp {
                             }
 
                             ui.separator();
-                            ui.label(RichText::new("Thème").small().color(pal.text_muted));
+                            ui.label(
+                                RichText::new(&self.tr.opt_theme)
+                                    .small()
+                                    .color(pal.text_muted),
+                            );
                             ui.horizontal(|ui| {
                                 if ui
-                                    .selectable_label(self.config.theme == ThemeMode::Dark, "Sombre")
+                                    .selectable_label(
+                                        self.config.theme == ThemeMode::Dark,
+                                        &self.tr.opt_theme_dark,
+                                    )
                                     .clicked()
                                 {
                                     self.config.theme = ThemeMode::Dark;
@@ -556,7 +583,10 @@ impl SpaceFinderApp {
                                     self.config.save();
                                 }
                                 if ui
-                                    .selectable_label(self.config.theme == ThemeMode::Light, "Clair")
+                                    .selectable_label(
+                                        self.config.theme == ThemeMode::Light,
+                                        &self.tr.opt_theme_light,
+                                    )
                                     .clicked()
                                 {
                                     self.config.theme = ThemeMode::Light;
@@ -564,12 +594,28 @@ impl SpaceFinderApp {
                                     self.config.save();
                                 }
                             });
+
+                            ui.separator();
+                            ui.label(
+                                RichText::new(&self.tr.opt_language)
+                                    .small()
+                                    .color(pal.text_muted),
+                            );
+                            for lang in Language::all() {
+                                let label = lang.native_name(&self.tr);
+                                if ui
+                                    .selectable_label(self.config.language == lang, label)
+                                    .clicked()
+                                {
+                                    new_lang = Some(lang);
+                                }
+                            }
                         });
 
                         // Sidebar toggle
                         if self.tree.is_some() {
                             let sb_active = self.config.show_sidebar;
-                            let sb_btn = egui::Button::new("Liste")
+                            let sb_btn = egui::Button::new(&self.tr.btn_list)
                                 .fill(if sb_active {
                                     pal.accent_soft
                                 } else {
@@ -578,7 +624,7 @@ impl SpaceFinderApp {
                                 .corner_radius(CornerRadius::same(7));
                             if ui
                                 .add(sb_btn)
-                                .on_hover_text("Afficher / masquer le panneau latéral")
+                                .on_hover_text(&self.tr.btn_list_tooltip)
                                 .clicked()
                             {
                                 self.config.show_sidebar = !self.config.show_sidebar;
@@ -587,7 +633,7 @@ impl SpaceFinderApp {
                             }
 
                             // Search toggle
-                            let s_btn = egui::Button::new("Chercher")
+                            let s_btn = egui::Button::new(&self.tr.btn_search)
                                 .fill(if self.search_open {
                                     pal.accent_soft
                                 } else {
@@ -596,7 +642,7 @@ impl SpaceFinderApp {
                                 .corner_radius(CornerRadius::same(7));
                             if ui
                                 .add(s_btn)
-                                .on_hover_text("Rechercher (Ctrl+F)")
+                                .on_hover_text(&self.tr.btn_search_tooltip)
                                 .clicked()
                             {
                                 self.search_open = !self.search_open;
@@ -621,7 +667,7 @@ impl SpaceFinderApp {
                                     {
                                         let selected = self.config.color_mode == mode;
                                         let btn = egui::Button::new(
-                                            RichText::new(mode.short_label())
+                                            RichText::new(mode.short_label(&self.tr))
                                                 .small()
                                                 .color(if selected {
                                                     Color32::WHITE
@@ -688,7 +734,8 @@ impl SpaceFinderApp {
 
                         // Right side: color legend or summary pill
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let legend = category_legend(self.config.color_mode, self.config.theme);
+                            let legend =
+                                category_legend(self.config.color_mode, self.config.theme, &self.tr);
                             if !legend.is_empty() {
                                 for (name, color) in legend.into_iter().rev() {
                                     ui.label(RichText::new(name).small().color(pal.text_muted));
@@ -698,16 +745,13 @@ impl SpaceFinderApp {
                                 }
                             } else {
                                 let zn = tree.node(zroot);
-                                ui.label(
-                                    RichText::new(format!(
-                                        "{}  •  {} fichiers  •  {} dossiers",
-                                        format_bytes(zn.size(self.config.size_mode)),
-                                        format_count(zn.file_count as u64),
-                                        format_count(zn.dir_count as u64)
-                                    ))
-                                    .small()
-                                    .color(pal.text_muted),
+                                let summary = fmt3(
+                                    &self.tr.summary_stats,
+                                    &format_bytes(zn.size(self.config.size_mode)),
+                                    &format_count(zn.file_count as u64),
+                                    &format_count(zn.dir_count as u64),
                                 );
+                                ui.label(RichText::new(summary).small().color(pal.text_muted));
                             }
                         });
                     });
@@ -719,11 +763,15 @@ impl SpaceFinderApp {
                 if self.search_open {
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("Filtre").small().color(pal.text_muted));
+                        ui.label(
+                            RichText::new(&self.tr.filter_label)
+                                .small()
+                                .color(pal.text_muted),
+                        );
                         let resp = ui.add(
                             egui::TextEdit::singleline(&mut self.search_query)
                                 .desired_width(300.0)
-                                .hint_text("Filtrer par nom de fichier ou dossier..."),
+                                .hint_text(&self.tr.filter_hint),
                         );
                         if self.focus_search_next {
                             resp.request_focus();
@@ -733,14 +781,11 @@ impl SpaceFinderApp {
                             self.refresh_search();
                         }
                         if !self.search_query.is_empty() {
-                            ui.label(
-                                RichText::new(format!(
-                                    "{} résultat(s)",
-                                    self.search_match_list.len()
-                                ))
-                                .small()
-                                .color(pal.accent),
+                            let res_txt = fmt1(
+                                &self.tr.filter_results,
+                                &self.search_match_list.len().to_string(),
                             );
+                            ui.label(RichText::new(res_txt).small().color(pal.accent));
                             if ui.button("×").clicked() {
                                 self.search_query.clear();
                                 self.refresh_search();
@@ -759,28 +804,24 @@ impl SpaceFinderApp {
                             ui.horizontal(|ui| {
                                 ui.spinner();
                                 if let Some(p) = &scan.last_progress {
-                                    ui.label(
-                                        RichText::new(format!(
-                                            "Analyse en cours : {} fichiers  •  {}  —  {}",
-                                            format_count(p.files_scanned),
-                                            format_bytes(p.bytes_allocated),
-                                            truncate_middle(&p.current_path, 65)
-                                        ))
-                                        .small(),
+                                    let txt = fmt3(
+                                        &self.tr.scan_progress,
+                                        &format_count(p.files_scanned),
+                                        &format_bytes(p.bytes_allocated),
+                                        &truncate_middle(&p.current_path, 65),
                                     );
+                                    ui.label(RichText::new(txt).small());
                                 } else {
-                                    ui.label(
-                                        RichText::new(format!(
-                                            "Analyse de {} ...",
-                                            scan.target_path.display()
-                                        ))
-                                        .small(),
+                                    let txt = fmt1(
+                                        &self.tr.scan_starting,
+                                        &scan.target_path.display().to_string(),
                                     );
+                                    ui.label(RichText::new(txt).small());
                                 }
                                 ui.with_layout(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
-                                        if ui.small_button("Annuler").clicked() {
+                                        if ui.small_button(&self.tr.btn_cancel).clicked() {
                                             scan.cancel.store(true, Ordering::Relaxed);
                                         }
                                     },
@@ -789,6 +830,10 @@ impl SpaceFinderApp {
                         });
                 }
             });
+
+        if let Some(lang) = new_lang {
+            self.set_language(lang);
+        }
     }
 
     fn render_sidebar(&mut self, ctx: &egui::Context) {
@@ -818,9 +863,12 @@ impl SpaceFinderApp {
 
                 let showing_search = !self.search_query.trim().is_empty();
                 let title = if showing_search {
-                    format!("Résultats ({})", self.search_match_list.len())
+                    fmt1(
+                        &self.tr.sidebar_results,
+                        &self.search_match_list.len().to_string(),
+                    )
                 } else {
-                    "Plus gros éléments".to_string()
+                    self.tr.sidebar_largest.clone()
                 };
                 ui.label(RichText::new(title).strong().size(14.0));
                 ui.add_space(6.0);
@@ -862,7 +910,6 @@ impl SpaceFinderApp {
                         ui.painter()
                             .rect_filled(row_rect, CornerRadius::same(6), bg);
 
-                        // Proportional subtle bar along the bottom of the row
                         let bar_w = (row_rect.width() * ratio).max(2.0);
                         let bar_rect = EguiRect::from_min_size(
                             Pos2::new(row_rect.min.x, row_rect.max.y - 3.0),
@@ -871,18 +918,25 @@ impl SpaceFinderApp {
                         ui.painter().rect_filled(
                             bar_rect,
                             CornerRadius::same(2),
-                            if node.is_dir() { pal.accent } else { pal.success },
+                            if node.is_dir() {
+                                pal.accent
+                            } else {
+                                pal.success
+                            },
                         );
 
-                        // Dot indicator
-                        let dot_center = Pos2::new(row_rect.min.x + 12.0, row_rect.center().y - 1.0);
+                        let dot_center =
+                            Pos2::new(row_rect.min.x + 12.0, row_rect.center().y - 1.0);
                         ui.painter().circle_filled(
                             dot_center,
                             3.5,
-                            if node.is_dir() { pal.accent } else { pal.text_muted },
+                            if node.is_dir() {
+                                pal.accent
+                            } else {
+                                pal.text_muted
+                            },
                         );
 
-                        // Name & right-aligned size
                         let size_str = format_bytes(sz);
                         let max_chars = ((row_rect.width() - 96.0) / 6.8).max(8.0) as usize;
                         let name_str = truncate_end(tree.name(id), max_chars);
@@ -948,20 +1002,18 @@ impl SpaceFinderApp {
                             if let (Some(free), Some(total)) =
                                 (tree.free_space_bytes, tree.total_fs_bytes)
                             {
-                                ui.label(
-                                    RichText::new(format!(
-                                        "Espace libre sur le volume : {} / {} ({:.1}%)",
-                                        format_bytes(free),
-                                        format_bytes(total),
-                                        if total > 0 {
-                                            (free as f64 / total as f64) * 100.0
-                                        } else {
-                                            0.0
-                                        }
-                                    ))
-                                    .small()
-                                    .color(pal.text_muted),
+                                let pct = if total > 0 {
+                                    format!("{:.1}", (free as f64 / total as f64) * 100.0)
+                                } else {
+                                    "0.0".to_string()
+                                };
+                                let txt = fmt3(
+                                    &self.tr.status_free_space,
+                                    &format_bytes(free),
+                                    &format_bytes(total),
+                                    &pct,
                                 );
+                                ui.label(RichText::new(txt).small().color(pal.text_muted));
                             }
                         }
                         return;
@@ -973,7 +1025,10 @@ impl SpaceFinderApp {
                         let path_str = tree.full_path(id).to_string_lossy().into_owned();
                         let zroot = self.zoom_root.unwrap_or(tree.root);
                         let zsize = tree.node(zroot).size(self.config.size_mode).max(1);
-                        let pct = (node.size(self.config.size_mode) as f64 / zsize as f64) * 100.0;
+                        let pct = format!(
+                            "{:.1}",
+                            (node.size(self.config.size_mode) as f64 / zsize as f64) * 100.0
+                        );
 
                         ui.label(
                             RichText::new(truncate_middle(&path_str, 90))
@@ -982,26 +1037,21 @@ impl SpaceFinderApp {
                         );
 
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(
-                                RichText::new(format!(
-                                    "Disque {}  •  Apparent {}  •  {:.1}%  •  {} fich.  •  {}",
-                                    format_bytes(node.allocated_size),
-                                    format_bytes(node.apparent_size),
-                                    pct,
-                                    format_count(node.file_count as u64),
-                                    format_age(node.mtime_secs)
-                                ))
-                                .small()
-                                .color(pal.text_muted),
+                            let info = fmt5(
+                                &self.tr.status_item_info,
+                                &format_bytes(node.allocated_size),
+                                &format_bytes(node.apparent_size),
+                                &pct,
+                                &format_count(node.file_count as u64),
+                                &self.tr.format_age(node.mtime_secs),
                             );
+                            ui.label(RichText::new(info).small().color(pal.text_muted));
                         });
                     } else {
                         ui.label(
-                            RichText::new(
-                                "Prêt  •  Double-clic pour zoomer  •  Clic droit pour les actions  •  Ctrl+F pour filtrer",
-                            )
-                            .small()
-                            .color(pal.text_muted),
+                            RichText::new(&self.tr.status_ready)
+                                .small()
+                                .color(pal.text_muted),
                         );
                     }
                 });
@@ -1036,7 +1086,7 @@ impl SpaceFinderApp {
                                     .inner_margin(Margin::symmetric(12, 4))
                                     .show(ui, |ui| {
                                         ui.label(
-                                            RichText::new("LINUX DISK SPACE ANALYZER")
+                                            RichText::new(&self.tr.app_subtitle)
                                                 .small()
                                                 .strong()
                                                 .color(pal.accent),
@@ -1047,20 +1097,20 @@ impl SpaceFinderApp {
                                 ui.label(RichText::new("SpaceFinder").size(32.0).strong());
                                 ui.add_space(4.0);
                                 ui.label(
-                                    RichText::new(
-                                        "Visualisez instantanément l'occupation de vos disques en treemap imbriqué.",
-                                    )
-                                    .color(pal.text_muted)
-                                    .size(14.0),
+                                    RichText::new(&self.tr.welcome_tagline)
+                                        .color(pal.text_muted)
+                                        .size(14.0),
                                 );
                                 ui.add_space(20.0);
 
                                 ui.horizontal(|ui| {
                                     let btn_row_w = 400.0;
-                                    ui.add_space(((ui.available_width() - btn_row_w) * 0.5).max(0.0));
+                                    ui.add_space(
+                                        ((ui.available_width() - btn_row_w) * 0.5).max(0.0),
+                                    );
 
                                     let primary = egui::Button::new(
-                                        RichText::new("Ouvrir un dossier...")
+                                        RichText::new(&self.tr.btn_open_folder)
                                             .color(Color32::WHITE)
                                             .strong(),
                                     )
@@ -1075,7 +1125,7 @@ impl SpaceFinderApp {
 
                                     if let Ok(home) = std::env::var("HOME") {
                                         let secondary = egui::Button::new(
-                                            RichText::new("Scanner /home").strong(),
+                                            RichText::new(&self.tr.btn_scan_home).strong(),
                                         )
                                         .fill(pal.bg_elevated)
                                         .stroke(Stroke::new(1.0_f32, pal.border_subtle))
@@ -1090,7 +1140,11 @@ impl SpaceFinderApp {
                         });
 
                     ui.add_space(28.0);
-                    ui.label(RichText::new("Volumes montés").strong().size(16.0));
+                    ui.label(
+                        RichText::new(&self.tr.mounted_volumes)
+                            .strong()
+                            .size(16.0),
+                    );
                     ui.add_space(10.0);
 
                     // 2-column responsive grid of modern volume cards
@@ -1138,7 +1192,7 @@ impl SpaceFinderApp {
                                                 egui::Layout::right_to_left(egui::Align::Center),
                                                 |ui| {
                                                     let scan_btn = egui::Button::new(
-                                                        RichText::new("Scanner")
+                                                        RichText::new(&self.tr.btn_scan)
                                                             .small()
                                                             .strong(),
                                                     )
@@ -1159,7 +1213,6 @@ impl SpaceFinderApp {
 
                                         ui.add_space(10.0);
 
-                                        // Custom sleek rounded progress bar
                                         let (bar_bg, _) = ui.allocate_exact_size(
                                             Vec2::new(ui.available_width(), 8.0),
                                             Sense::hover(),
@@ -1193,14 +1246,15 @@ impl SpaceFinderApp {
                                             ui.with_layout(
                                                 egui::Layout::right_to_left(egui::Align::Center),
                                                 |ui| {
+                                                    let free_txt = fmt2(
+                                                        &self.tr.volume_free_pct,
+                                                        &format_bytes(vol.free_bytes),
+                                                        &format!("{:.0}", (1.0 - ratio) * 100.0),
+                                                    );
                                                     ui.label(
-                                                        RichText::new(format!(
-                                                            "{} libres ({:.0}%)",
-                                                            format_bytes(vol.free_bytes),
-                                                            (1.0 - ratio) * 100.0
-                                                        ))
-                                                        .small()
-                                                        .color(pal.text_muted),
+                                                        RichText::new(free_txt)
+                                                            .small()
+                                                            .color(pal.text_muted),
                                                     );
                                                 },
                                             );
@@ -1224,8 +1278,7 @@ impl SpaceFinderApp {
         let pal = palette(self.config.theme);
         let outer = ui.available_rect_before_wrap();
         let padded = outer.shrink(6.0);
-        let (canvas_rect, response) =
-            ui.allocate_exact_size(outer.size(), Sense::click());
+        let (canvas_rect, response) = ui.allocate_exact_size(outer.size(), Sense::click());
         let draw_rect = padded.intersect(canvas_rect);
 
         // Recompute layout only when dirty or resized.
@@ -1365,7 +1418,7 @@ impl SpaceFinderApp {
                     }
 
                     if lr.rect.w > 72.0 && lr.rect.h > 30.0 {
-                        let label = format!("Espace libre\n{}", format_bytes(lr.size));
+                        let label = format!("{}\n{}", self.tr.free_space, format_bytes(lr.size));
                         painter.text(
                             er.center(),
                             Align2::CENTER_CENTER,
@@ -1445,7 +1498,6 @@ impl SpaceFinderApp {
                     painter.rect_filled(er, radius, Color32::from_black_alpha(135));
                 }
 
-                // Clean tile border
                 painter.rect_stroke(
                     er,
                     radius,
@@ -1472,7 +1524,6 @@ impl SpaceFinderApp {
                 }
             }
 
-            // Draw hovered border on top of everything for crispness
             if let Some(her) = hovered_rect_egui {
                 painter.rect_stroke(
                     her,
@@ -1515,7 +1566,6 @@ impl SpaceFinderApp {
                         StrokeKind::Inside,
                     );
 
-                    // Line 1: Name
                     let name = truncate_end(tree.name(hid), 30);
                     painter.text(
                         Pos2::new(card_rect.min.x + 12.0, card_rect.min.y + 18.0),
@@ -1525,7 +1575,6 @@ impl SpaceFinderApp {
                         pal.text_primary,
                     );
 
-                    // Line 2: Size + %
                     painter.text(
                         Pos2::new(card_rect.min.x + 12.0, card_rect.min.y + 38.0),
                         Align2::LEFT_CENTER,
@@ -1534,15 +1583,15 @@ impl SpaceFinderApp {
                         pal.accent,
                     );
 
-                    // Line 3: Files & age
+                    let age_str = self.tr.format_age(node.mtime_secs);
                     let meta_str = if node.is_dir() {
-                        format!(
-                            "{} fichiers  •  {}",
-                            format_count(node.file_count as u64),
-                            format_age(node.mtime_secs)
+                        fmt2(
+                            &self.tr.hud_dir_meta,
+                            &format_count(node.file_count as u64),
+                            &age_str,
                         )
                     } else {
-                        format_age(node.mtime_secs)
+                        age_str
                     };
                     painter.text(
                         Pos2::new(card_rect.min.x + 12.0, card_rect.min.y + 56.0),
@@ -1552,8 +1601,8 @@ impl SpaceFinderApp {
                         pal.text_muted,
                     );
 
-                    // Mini accent bar along bottom edge of HUD
-                    let bar_w = ((card_rect.width() - 24.0) * (pct as f32 / 100.0)).clamp(3.0, card_rect.width() - 24.0);
+                    let bar_w = ((card_rect.width() - 24.0) * (pct as f32 / 100.0))
+                        .clamp(3.0, card_rect.width() - 24.0);
                     let bar_r = EguiRect::from_min_size(
                         Pos2::new(card_rect.min.x + 12.0, card_rect.max.y - 6.0),
                         Vec2::new(bar_w, 2.5),
@@ -1567,7 +1616,7 @@ impl SpaceFinderApp {
         let mut pending_action: Option<ContextAction> = None;
         response.context_menu(|ui| {
             let Some(target_id) = self.context_target else {
-                ui.label("Aucun élément sélectionné");
+                ui.label(&self.tr.ctx_none);
                 return;
             };
             let Some(tree) = &self.tree else {
@@ -1582,39 +1631,39 @@ impl SpaceFinderApp {
             );
             ui.separator();
 
-            if node.is_dir() && ui.button("Zoomer dans ce dossier").clicked() {
+            if node.is_dir() && ui.button(&self.tr.ctx_zoom_in).clicked() {
                 pending_action = Some(ContextAction::ZoomIn(target_id));
                 ui.close_menu();
             }
-            if ui.button("Ouvrir").clicked() {
+            if ui.button(&self.tr.ctx_open).clicked() {
                 pending_action = Some(ContextAction::Open(target_id));
                 ui.close_menu();
             }
-            if ui.button("Afficher dans le gestionnaire").clicked() {
+            if ui.button(&self.tr.ctx_reveal).clicked() {
                 pending_action = Some(ContextAction::Reveal(target_id));
                 ui.close_menu();
             }
-            if ui.button("Ouvrir un terminal ici").clicked() {
+            if ui.button(&self.tr.ctx_terminal).clicked() {
                 pending_action = Some(ContextAction::Terminal(target_id));
                 ui.close_menu();
             }
-            if ui.button("Copier le chemin").clicked() {
+            if ui.button(&self.tr.ctx_copy_path).clicked() {
                 pending_action = Some(ContextAction::CopyPath(target_id));
                 ui.close_menu();
             }
-            if node.is_dir() && ui.button("Rescanner ce dossier").clicked() {
+            if node.is_dir() && ui.button(&self.tr.ctx_rescan).clicked() {
                 pending_action = Some(ContextAction::Rescan(target_id));
                 ui.close_menu();
             }
 
             if target_id != tree.root {
                 ui.separator();
-                if ui.button("Mettre à la corbeille").clicked() {
+                if ui.button(&self.tr.ctx_trash).clicked() {
                     pending_action = Some(ContextAction::Trash(target_id));
                     ui.close_menu();
                 }
                 if ui
-                    .button(RichText::new("Supprimer définitivement...").color(pal.danger))
+                    .button(RichText::new(&self.tr.ctx_delete_permanent).color(pal.danger))
                     .clicked()
                 {
                     pending_action = Some(ContextAction::DeletePermanent(target_id));
@@ -1637,25 +1686,29 @@ impl SpaceFinderApp {
             ContextAction::Open(id) => {
                 let path = tree.full_path(id);
                 if let Err(e) = open_path(&path) {
-                    self.set_toast(ctx, format!("Erreur : {e}"));
+                    let msg = fmt1(&self.tr.toast_error, &e.to_string());
+                    self.set_toast(ctx, msg);
                 }
             }
             ContextAction::Reveal(id) => {
                 let path = tree.full_path(id);
                 if let Err(e) = reveal_in_file_manager(&path) {
-                    self.set_toast(ctx, format!("Erreur : {e}"));
+                    let msg = fmt1(&self.tr.toast_error, &e.to_string());
+                    self.set_toast(ctx, msg);
                 }
             }
             ContextAction::Terminal(id) => {
                 let path = tree.full_path(id);
                 if let Err(e) = open_terminal_at(&path) {
-                    self.set_toast(ctx, format!("Erreur : {e}"));
+                    let msg = fmt1(&self.tr.toast_error, &e.to_string());
+                    self.set_toast(ctx, msg);
                 }
             }
             ContextAction::CopyPath(id) => {
                 let path = tree.full_path(id).to_string_lossy().into_owned();
                 ctx.copy_text(path);
-                self.set_toast(ctx, "Chemin copié dans le presse-papiers");
+                let msg = self.tr.toast_path_copied.clone();
+                self.set_toast(ctx, msg);
             }
             ContextAction::Rescan(id) => self.start_subtree_rescan(id, ctx),
             ContextAction::Trash(id) => self.request_delete(id, false),
@@ -1673,9 +1726,9 @@ impl SpaceFinderApp {
         let mut cancel = false;
 
         let title = if prompt.permanent {
-            "Suppression définitive"
+            self.tr.modal_delete_title.as_str()
         } else {
-            "Mettre à la corbeille"
+            self.tr.modal_trash_title.as_str()
         };
 
         egui::Window::new(title)
@@ -1685,14 +1738,9 @@ impl SpaceFinderApp {
             .show(ctx, |ui| {
                 ui.set_min_width(400.0);
                 if prompt.permanent {
-                    ui.label(
-                        RichText::new(
-                            "Cette action est irréversible et contourne la corbeille système.",
-                        )
-                        .color(pal.danger),
-                    );
+                    ui.label(RichText::new(&self.tr.modal_delete_warning).color(pal.danger));
                 } else {
-                    ui.label("Déplacer cet élément vers la corbeille système ?");
+                    ui.label(&self.tr.modal_trash_prompt);
                 }
                 ui.add_space(8.0);
                 Frame::new()
@@ -1703,25 +1751,22 @@ impl SpaceFinderApp {
                         ui.monospace(prompt.path.display().to_string());
                     });
                 ui.add_space(4.0);
-                ui.label(
-                    RichText::new(format!("Taille : {}", format_bytes(prompt.size)))
-                        .small()
-                        .color(pal.text_muted),
-                );
+                let sz_txt = fmt1(&self.tr.modal_size, &format_bytes(prompt.size));
+                ui.label(RichText::new(sz_txt).small().color(pal.text_muted));
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Annuler").clicked() {
+                    if ui.button(&self.tr.btn_cancel).clicked() {
                         cancel = true;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let btn = if prompt.permanent {
                             egui::Button::new(
-                                RichText::new("Supprimer définitivement").color(Color32::WHITE),
+                                RichText::new(&self.tr.modal_confirm_delete).color(Color32::WHITE),
                             )
                             .fill(pal.danger)
                         } else {
                             egui::Button::new(
-                                RichText::new("Mettre à la corbeille").color(Color32::WHITE),
+                                RichText::new(&self.tr.modal_confirm_trash).color(Color32::WHITE),
                             )
                             .fill(pal.accent)
                         };
@@ -1787,9 +1832,7 @@ fn icon_refresh_button(ui: &mut egui::Ui, enabled: bool, color: Color32) -> egui
     let visuals = ui.style().interact(&resp);
     let bg = if !enabled {
         ui.style().visuals.widgets.inactive.bg_fill
-    } else if resp.is_pointer_button_down_on() {
-        visuals.bg_fill
-    } else if resp.hovered() {
+    } else if resp.is_pointer_button_down_on() || resp.hovered() {
         visuals.bg_fill
     } else {
         ui.style().visuals.widgets.inactive.bg_fill
@@ -1804,7 +1847,6 @@ fn icon_refresh_button(ui: &mut egui::Ui, enabled: bool, color: Color32) -> egui
         );
     }
 
-    // Draw crisp circular arrow vector icon
     let stroke_col = if enabled {
         color
     } else {
@@ -1824,19 +1866,14 @@ fn icon_refresh_button(ui: &mut egui::Ui, enabled: bool, color: Color32) -> egui
     let stroke = Stroke::new(1.7_f32, stroke_col);
     ui.painter().add(egui::Shape::line(pts, stroke));
 
-    // Arrowhead at the start of the arc (top-right)
     let tip = Pos2::new(
         center.x + r * start_angle.cos(),
         center.y + r * start_angle.sin(),
     );
-    ui.painter().line_segment(
-        [tip, Pos2::new(tip.x - 4.2, tip.y - 0.6)],
-        stroke,
-    );
-    ui.painter().line_segment(
-        [tip, Pos2::new(tip.x + 0.5, tip.y - 4.2)],
-        stroke,
-    );
+    ui.painter()
+        .line_segment([tip, Pos2::new(tip.x - 4.2, tip.y - 0.6)], stroke);
+    ui.painter()
+        .line_segment([tip, Pos2::new(tip.x + 0.5, tip.y - 4.2)], stroke);
 
     resp
 }

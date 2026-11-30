@@ -1,6 +1,6 @@
 # Maintainer: SpaceFinder Contributors
 pkgname=spacefinder
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="Fast nested treemap disk space analyzer for Linux inspired by SpaceMonger 1.4"
 arch=('x86_64')

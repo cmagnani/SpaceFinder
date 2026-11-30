@@ -1,3 +1,4 @@
+use crate::i18n::Translations;
 use eframe::egui::{
     self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Margin, Shadow, Stroke,
     Visuals,
@@ -115,11 +116,11 @@ pub enum ColorMode {
 }
 
 impl ColorMode {
-    pub fn short_label(self) -> &'static str {
+    pub fn short_label<'a>(self, tr: &'a Translations) -> &'a str {
         match self {
-            ColorMode::Depth => "Profondeur",
-            ColorMode::FileType => "Type",
-            ColorMode::Age => "Âge",
+            ColorMode::Depth => &tr.color_depth,
+            ColorMode::FileType => &tr.color_type,
+            ColorMode::Age => &tr.color_age,
         }
     }
 }
@@ -461,18 +462,22 @@ pub fn lighten(c: Color32, factor: f32) -> Color32 {
     )
 }
 
-pub fn category_legend(mode: ColorMode, theme: ThemeMode) -> Vec<(&'static str, Color32)> {
+pub fn category_legend<'a>(
+    mode: ColorMode,
+    theme: ThemeMode,
+    tr: &'a Translations,
+) -> Vec<(&'a str, Color32)> {
     match mode {
         ColorMode::Depth => Vec::new(),
         ColorMode::FileType => vec![
-            ("Vidéo", color_by_extension(Some("mp4"), theme)),
-            ("Audio", color_by_extension(Some("mp3"), theme)),
-            ("Images", color_by_extension(Some("png"), theme)),
-            ("Archives", color_by_extension(Some("zip"), theme)),
-            ("Code", color_by_extension(Some("rs"), theme)),
-            ("Docs", color_by_extension(Some("pdf"), theme)),
-            ("Binaires", color_by_extension(Some("so"), theme)),
-            ("Autres", color_by_extension(None, theme)),
+            (&tr.legend_video, color_by_extension(Some("mp4"), theme)),
+            (&tr.legend_audio, color_by_extension(Some("mp3"), theme)),
+            (&tr.legend_images, color_by_extension(Some("png"), theme)),
+            (&tr.legend_archives, color_by_extension(Some("zip"), theme)),
+            (&tr.legend_code, color_by_extension(Some("rs"), theme)),
+            (&tr.legend_docs, color_by_extension(Some("pdf"), theme)),
+            (&tr.legend_binaries, color_by_extension(Some("so"), theme)),
+            (&tr.legend_other, color_by_extension(None, theme)),
         ],
         ColorMode::Age => {
             let now = SystemTime::now()
@@ -480,12 +485,12 @@ pub fn category_legend(mode: ColorMode, theme: ThemeMode) -> Vec<(&'static str, 
                 .map(|d| d.as_secs() as i64)
                 .unwrap_or(0);
             vec![
-                ("< 24h", color_by_age(now, theme)),
-                ("< 7j", color_by_age(now - 3 * 86_400, theme)),
-                ("< 30j", color_by_age(now - 15 * 86_400, theme)),
-                ("< 6m", color_by_age(now - 90 * 86_400, theme)),
-                ("< 1 an", color_by_age(now - 240 * 86_400, theme)),
-                ("> 1 an", color_by_age(now - 500 * 86_400, theme)),
+                (&tr.legend_age_24h, color_by_age(now, theme)),
+                (&tr.legend_age_7d, color_by_age(now - 3 * 86_400, theme)),
+                (&tr.legend_age_30d, color_by_age(now - 15 * 86_400, theme)),
+                (&tr.legend_age_6m, color_by_age(now - 90 * 86_400, theme)),
+                (&tr.legend_age_1y, color_by_age(now - 240 * 86_400, theme)),
+                (&tr.legend_age_old, color_by_age(now - 500 * 86_400, theme)),
             ]
         }
     }

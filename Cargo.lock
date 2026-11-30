@@ -2350,14 +2350,14 @@ dependencies = [
 
 [[package]]
 name = "spacefinder-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "spacefinder-core",
 ]
 
 [[package]]
 name = "spacefinder-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bitflags 2.13.2",
  "crossbeam-channel",
@@ -2370,7 +2370,7 @@ dependencies = [
 
 [[package]]
 name = "spacefinder-platform"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "open",
@@ -2380,7 +2380,7 @@ dependencies = [
 
 [[package]]
 name = "spacefinder-ui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "crossbeam-channel",
  "directories",

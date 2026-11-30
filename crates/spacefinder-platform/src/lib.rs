@@ -170,14 +170,15 @@ pub fn open_terminal_at(dir: &Path) -> Result<(), PlatformError> {
 }
 
 /// Open a native Linux directory picker using `zenity`, `kdialog`, or `yad`.
-pub fn pick_folder() -> Option<PathBuf> {
-    let candidates: &[(&str, &[&str])] = &[
-        ("zenity", &["--file-selection", "--directory", "--title=Sélectionner un dossier"]),
-        ("kdialog", &["--getexistingdirectory", "."]),
-        ("yad", &["--file", "--directory", "--title=Sélectionner un dossier"]),
+pub fn pick_folder(title: &str) -> Option<PathBuf> {
+    let title_arg = format!("--title={title}");
+    let candidates: &[(&str, Vec<&str>)] = &[
+        ("zenity", vec!["--file-selection", "--directory", &title_arg]),
+        ("kdialog", vec!["--getexistingdirectory", "."]),
+        ("yad", vec!["--file", "--directory", &title_arg]),
     ];
 
-    for &(bin, args) in candidates {
+    for (bin, args) in candidates {
         if let Ok(out) = Command::new(bin).args(args).output() {
             if out.status.success() {
                 let s = String::from_utf8_lossy(&out.stdout).trim().to_string();

@@ -2,7 +2,7 @@
 %define __strip /bin/true
 
 Name:           spacefinder
-Version:        0.1.0
+Version:        0.2.0
 Release:        1%{?dist}
 Summary:        Fast nested treemap disk space analyzer for Linux
 License:        MIT
@@ -30,5 +30,8 @@ install -Dm644 %{srcroot}/LICENSE %{buildroot}%{_licensedir}/%{name}/LICENSE
 %license %{_licensedir}/%{name}/LICENSE
 
 %changelog
+* Mon Nov 30 2026 SpaceFinder Contributors - 0.2.0-1
+- Add multi-language i18n support (FR, EN, DE, ES) with system locale detection
+
 * Fri Nov 27 2026 SpaceFinder Contributors - 0.1.0-1
 - Initial release of SpaceFinder

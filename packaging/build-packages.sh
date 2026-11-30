@@ -3,7 +3,7 @@ set -euo pipefail
 umask 022
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="0.1.0"
+VERSION="0.2.0"
 BIN="$ROOT_DIR/target/release/spacefinder"
 DIST_DIR="$ROOT_DIR/dist"
 WORK_DIR="$(mktemp -d)"

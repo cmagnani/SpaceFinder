@@ -1,3 +1,4 @@
+use crate::i18n::Language;
 use crate::theme::{ColorMode, ThemeMode};
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
@@ -13,6 +14,8 @@ pub struct AppConfig {
     pub show_free_space: bool,
     pub one_file_system: bool,
     pub show_sidebar: bool,
+    #[serde(default)]
+    pub language: Language,
 }
 
 impl Default for AppConfig {
@@ -24,6 +27,7 @@ impl Default for AppConfig {
             show_free_space: true,
             one_file_system: true,
             show_sidebar: false,
+            language: Language::Auto,
         }
     }
 }
